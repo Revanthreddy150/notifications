@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>USEAS Notifications</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+    <style>
+        :root {
+            --useas-gradient: linear-gradient(135deg, #6a5af9 0%, #f62d8f 100%);
+            --bg-color: #f8f9fc;
+        }
+
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg-color); margin: 0; padding: 20px; }
+        .container { max-width: 480px; margin: 0 auto; }
+
+        header { text-align: center; margin-bottom: 25px; }
+        #page-title { font-size: 2.8rem; font-weight: 800; background: var(--useas-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; cursor: pointer; user-select: none; margin: 0; }
+        
+        /* Notification Card styling from your sketch */
+        .notification-card {
+            background: white;
+            border-radius: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.05);
+            overflow: hidden;
+            cursor: pointer;
+            position: relative;
+            border: 1px solid rgba(0,0,0,0.03);
+        }
+
+        .card-top {
+            height: 180px;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #fff;
+        }
+
+        /* The Colored Scratch Layer */
+        .scratch-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--useas-gradient);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-weight: bold;
+            font-size: 1.4rem;
+            z-index: 10;
+            transition: opacity 0.3s ease;
+        }
+
+        /* Logic to hide scratch once opened */
+        .hidden { display: none !important; }
+
+        .preview-area { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; padding: 10px; box-sizing: border-box; }
+        .preview-img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; }
+        .msg-bubble { border: 2px solid #222; border-radius: 40px; padding: 12px 25px; font-weight: 600; color: #222; text-align: center; }
+
+        /* Bottom Details Section */
+        .card-bottom {
+            padding: 15px 20px;
+            display: flex;
+            align-items: center;
+            background: #ffffff;
+            border-top: 1px dashed #eee;
+        }
+
+        .logo-text {
+            font-weight: 900;
+            font-size: 1.3rem;
+            background: var(--useas-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-right: 15px;
+        }
+
+        .info-col { flex-grow: 1; }
+        .title-text { font-weight: 700; display: block; font-size: 1rem; color: #222; }
+        .date-text { font-size: 0.8rem; color: #aaa; }
+
+        /* Full-Screen Message View */
+        #fs-view {
+            display: none; position: fixed; top: 0; left: 0;
+            width: 100%; height: 100%; background: white;
+            z-index: 2000; flex-direction: column;
+        }
+
+        .fs-header { padding: 15px 20px; border-bottom: 1px solid #eee; display: flex; align-items: center; background: #fff; }
+        .fs-body { flex-grow: 1; overflow-y: auto; padding: 20px; text-align: center; }
+        .back-btn { background: #f0f0f0; border: none; padding: 10px 20px; border-radius: 12px; font-weight: bold; cursor: pointer; }
+        
+        canvas { max-width: 100%; box-shadow: 0 5px 15px rgba(0,0,0,0.1); margin-bottom: 15px; border-radius: 8px; }
+
+        /* Admin UI */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); justify-content: center; align-items: center; z-index: 3000; }
+        .modal-box { background: white; padding: 25px; border-radius: 24px; width: 90%; max-width: 400px; }
+        input, select, textarea { width: 100%; padding: 14px; margin: 8px 0; border: 1.5px solid #eee; border-radius: 12px; box-sizing: border-box; font-size: 1rem; }
+        .btn-pub { width: 100%; padding: 14px; border: none; border-radius: 12px; background: var(--useas-gradient); color: white; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1 id="page-title">Notifications</h1>
+        <p style="color: #888; font-size: 0.9rem;">Tap to reveal & view</p>
+    </header>
+    <div id="msg-list"></div>
+</div>
+
+<div id="fs-view">
+    <div class="fs-header">
+        <button class="back-btn" onclick="closeView()">← Back</button>
+        <div style="margin-left: auto; font-weight: 800; color: #6a5af9;">USEAS</div>
+    </div>
+    <div class="fs-body">
+        <h2 id="view-title"></h2>
+        <p id="view-text" style="color: #444; line-height: 1.6;"></p>
+        <div id="pdf-render"></div>
+        <img id="view-img" style="max-width: 100%; border-radius: 15px; display: none; box-shadow: 0 10px 30px rgba(0,0,0,0.1);">
+    </div>
+</div>
+
+<div id="login-pop" class="modal">
+    <div class="modal-box">
+        <h3>Admin Tools</h3>
+        <input type="password" id="pass-input" placeholder="Password">
+        <button class="btn-pub" onclick="checkLogin()">Unlock</button>
+    </div>
+</div>
+
+<div id="admin-panel" class="modal">
+    <div class="modal-box" style="max-height: 85vh; overflow-y: auto;">
+        <h3>New Post</h3>
+        <input type="text" id="in-title" placeholder="Title">
+        <select id="in-type">
+            <option value="text">Text</option>
+            <option value="image">Image Link</option>
+            <option value="pdf">PDF Link</option>
+        </select>
+        <textarea id="in-data" rows="3" placeholder="Link or Message"></textarea>
+        <button class="btn-pub" onclick="sendPost()">Publish</button>
+        <button onclick="closeModals()" style="background:none; border:none; color:gray; width:100%; margin-top:10px;">Close</button>
+        <hr><div id="history-list"></div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getDatabase, ref, push, onValue, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyDAheWdYiiEBUHgbokK7kDPjMEEk7fngYQ",
+        authDomain: "abhyaslabkeys.firebaseapp.com",
+        databaseURL: "https://abhyaslabkeys-default-rtdb.firebaseio.com",
+        projectId: "abhyaslabkeys",
+        storageBucket: "abhyaslabkeys.firebasestorage.app",
+        messagingSenderId: "782150849318",
+        appId: "1:782150849318:web:5eaea4cec185abdbc567e7"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const dbRef = ref(db, 'notifications');
+
+    // FIX: Unique ID for revealed state storage
+    let openedItems = JSON.parse(localStorage.getItem('useas_opened_v4')) || {};
+
+    // Admin Access
+    let tapCount = 0;
+    document.getElementById('page-title').onclick = () => { if(++tapCount >= 5) { document.getElementById('login-pop').style.display='flex'; tapCount=0; } };
+    window.checkLogin = () => { if(document.getElementById('pass-input').value === 'note@123') { document.getElementById('login-pop').style.display='none'; document.getElementById('admin-panel').style.display='flex'; } };
+    window.closeModals = () => document.querySelectorAll('.modal').forEach(m => m.style.display='none');
+
+    window.sendPost = () => {
+        const title = document.getElementById('in-title').value;
+        const type = document.getElementById('in-type').value;
+        const data = document.getElementById('in-data').value;
+        if(!title || !data) return;
+        push(dbRef, { title, type, data, date: new Date().toLocaleDateString() });
+        document.getElementById('in-title').value = ""; document.getElementById('in-data').value = "";
+    };
+
+    // Load Data and render based on sketch
+    onValue(dbRef, (snap) => {
+        const list = document.getElementById('msg-list');
+        const history = document.getElementById('history-list');
+        list.innerHTML = ""; history.innerHTML = "";
+        const data = snap.val();
+        if(!data) return;
+
+        Object.entries(data).reverse().forEach(([id, val]) => {
+            const isOpened = openedItems[id];
+            const card = document.createElement('div');
+            card.className = 'notification-card';
+            card.onclick = () => openContent(id, val);
+
+            // Sketch requirement: Show "Message." bubble or actual image bit
+            let previewContent = `<div class="msg-bubble">Message.</div>`;
+            if (isOpened && val.type === 'image') {
+                previewContent = `<img src="${val.data}" class="preview-img">`;
+            } else if (isOpened && val.type === 'text') {
+                previewContent = `<div class="msg-bubble">${val.data.substring(0,25)}...</div>`;
+            }
+
+            card.innerHTML = `
+                <div class="card-top">
+                    <div class="scratch-layer ${isOpened ? 'hidden' : ''}">Scratch</div>
+                    <div class="preview-area">${previewContent}</div>
+                </div>
+                <div class="card-bottom">
+                    <div class="logo-text">USEAS</div>
+                    <div class="info-col">
+                        <span class="title-text">${val.title}</span>
+                        <span class="date-text">${val.date}</span>
+                    </div>
+                </div>
+            `;
+            list.appendChild(card);
+            history.innerHTML += `<div style="display:flex; justify-content:space-between; padding:8px; border-bottom:1px solid #eee; font-size:12px;"><span>${val.title}</span><span style="color:red;" onclick="deleteMsg('${id}')">Delete</span></div>`;
+        });
+    });
+
+    window.deleteMsg = (id) => remove(ref(db, 'notifications/' + id));
+
+    async function renderPDF(url) {
+        const target = document.getElementById('pdf-render');
+        target.innerHTML = "Opening Document...";
+        try {
+            const pdf = await pdfjsLib.getDocument(url).promise;
+            target.innerHTML = "";
+            for(let i=1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const viewport = page.getViewport({ scale: 1.2 });
+                const canvas = document.createElement('canvas');
+                canvas.height = viewport.height; canvas.width = viewport.width;
+                await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+                target.appendChild(canvas);
+            }
+        } catch (e) { target.innerHTML = "PDF Load Error."; }
+    }
+
+    window.openContent = (id, item) => {
+        // PERMANENT FIX: Save to memory immediately
+        openedItems[id] = true;
+        localStorage.setItem('useas_opened_v4', JSON.stringify(openedItems));
+
+        // Display full screen content
+        document.getElementById('fs-view').style.display = 'flex';
+        document.getElementById('view-title').innerText = item.title;
+        document.getElementById('pdf-render').innerHTML = "";
+        document.getElementById('view-img').style.display = "none";
+        document.getElementById('view-text').innerText = item.type === 'text' ? item.data : "";
+
+        if(item.type === 'pdf') renderPDF(item.data);
+        if(item.type === 'image') {
+            const img = document.getElementById('view-img');
+            img.src = item.data; img.style.display = "block";
+        }
+    };
+
+    window.closeView = () => {
+        document.getElementById('fs-view').style.display = 'none';
+        // Auto-reloads list via Firebase onValue and shows revealed image bit
+    };
+    
+    // BACK BUTTON FIX: Ensure mobile back button closes view correctly
+    window.onpopstate = () => {
+        if(document.getElementById('fs-view').style.display === 'flex') {
+            closeView();
+        }
+    };
+</script>
+</body>
+</html>
