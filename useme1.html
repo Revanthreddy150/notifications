@@ -141,52 +141,93 @@
     const shareModal = document.getElementById('share-modal');
     const qrcodeContainer = document.getElementById('qrcode');
 
-    // User IP & Geolocation helper
+    // User IP & Silent Geolocation helper (No browser permission popups needed)
     let cachedGeo = null;
     async function getUserGeo() {
         if (cachedGeo) return cachedGeo;
+        
+        // 1. Try ipwho.is (Silent, returns City, State, Postal Code, Country, ISP, Lat/Lon)
         try {
-            const res = await fetch('https://api.db-ip.com/v2/free/self');
+            const res = await fetch('https://ipwho.is/');
             const data = await res.json();
-            const city = data.city || '';
-            const state = data.stateProv || '';
-            const country = data.countryName || '';
+            if (data.success !== false) {
+                const city = data.city || '';
+                const region = data.region || '';
+                const country = data.country || '';
+                const postal = data.postal || '';
+                const isp = data.connection ? (data.connection.isp || data.connection.org) : '';
+                
+                let locParts = [];
+                if (city) locParts.push(city);
+                if (region && region !== city) locParts.push(region);
+                if (postal) locParts.push(postal);
+                if (country) locParts.push(country);
+                
+                let fullLoc = locParts.join(', ') || 'Unknown Location';
+                if (isp) fullLoc += ` (${isp})`;
+
+                cachedGeo = {
+                    ip: data.ip || 'Unknown IP',
+                    location: fullLoc,
+                    lat: data.latitude,
+                    lon: data.longitude,
+                    city: city,
+                    country: country,
+                    isp: isp
+                };
+                return cachedGeo;
+            }
+        } catch (e) {}
+
+        // 2. Fallback: freeipapi.com
+        try {
+            const res2 = await fetch('https://freeipapi.com/api/json');
+            const data2 = await res2.json();
+            const city = data2.cityName || '';
+            const region = data2.regionName || '';
+            const country = data2.countryName || '';
+            const zip = data2.zipCode || '';
+
+            let locParts = [];
+            if (city) locParts.push(city);
+            if (region && region !== city) locParts.push(region);
+            if (zip) locParts.push(zip);
+            if (country) locParts.push(country);
+
+            cachedGeo = {
+                ip: data2.ipAddress || 'Unknown IP',
+                location: locParts.join(', ') || 'Unknown Location',
+                lat: data2.latitude,
+                lon: data2.longitude,
+                city: city,
+                country: country
+            };
+            return cachedGeo;
+        } catch (e2) {}
+
+        // 3. Fallback: db-ip.com
+        try {
+            const res3 = await fetch('https://api.db-ip.com/v2/free/self');
+            const data3 = await res3.json();
+            const city = data3.city || '';
+            const state = data3.stateProv || '';
+            const country = data3.countryName || '';
             let locParts = [];
             if (city) locParts.push(city);
             if (state && state !== city) locParts.push(state);
             if (country) locParts.push(country);
             cachedGeo = {
-                ip: data.ipAddress || 'Unknown IP',
+                ip: data3.ipAddress || 'Unknown IP',
                 location: locParts.join(', ') || 'Unknown Location'
             };
             return cachedGeo;
-        } catch (e) {
-            try {
-                const res2 = await fetch('https://ipapi.co/json/');
-                const data2 = await res2.json();
-                const city = data2.city || '';
-                const country = data2.country_name || '';
-                let locParts = [city, country].filter(Boolean);
-                cachedGeo = {
-                    ip: data2.ip || 'Unknown IP',
-                    location: locParts.join(', ') || 'Unknown Location'
-                };
-                return cachedGeo;
-            } catch (err) {
-                try {
-                    const res3 = await fetch('https://api.ipify.org?format=json');
-                    const data3 = await res3.json();
-                    cachedGeo = { ip: data3.ip, location: 'Unknown Location' };
-                    return cachedGeo;
-                } catch(e3) {
-                    cachedGeo = { ip: 'Unknown IP', location: 'Unknown Location' };
-                    return cachedGeo;
-                }
-            }
+        } catch(e3) {
+            cachedGeo = { ip: 'Unknown IP', location: 'Unknown Location' };
+            return cachedGeo;
         }
     }
 
-    // Pre-fetch Geo on page load
+    // Pre-fetch Geo silently on page load
     getUserGeo();
 
     onValue(dbRef, (snap) => {
@@ -277,7 +318,7 @@
             if(item.type === 'pdf') mediaHtml = `<a href="${item.data}" target="_blank" class="btn-open-pdf" style="display:block; background:var(--useas-gradient); color:white; padding:18px; border-radius:12px; text-decoration:none; text-align:center; font-weight:bold;">📄 View Full PDF Document</a>`;
             document.getElementById('media-content').innerHTML = mediaHtml;
 
-            // Track View in Firebase Realtime DB
+            // Track View in Firebase Realtime DB (Silent Location & IP)
             try {
                 const sessionKey = `viewed_${msgId}`;
                 if (!sessionStorage.getItem(sessionKey)) {
@@ -298,6 +339,8 @@
                     push(viewsRef, {
                         ip: geo.ip || 'Unknown IP',
                         location: geo.location || 'Unknown Location',
+                        lat: geo.lat || null,
+                        lon: geo.lon || null,
                         timestamp: Date.now(),
                         timeStr: timeStr,
                         device: device,
