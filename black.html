@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blackspace | Code Lab</title>
+    <!-- Fonts & bcrypt -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;900&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/bcryptjs@2.4.3/dist/bcrypt.min.js"></script>
+    <style>
+        :root {
+            --bg-dark: #0a0c14;
+            --card-bg: rgba(18, 22, 36, 0.75);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --primary-glow: #6a5af9;
+            --accent-glow: #00f2fe;
+            --pink-glow: #f62d8f;
+            --text-main: #f0f4f8;
+            --text-muted: #8c9ba5;
+            --gradient: linear-gradient(135deg, #6a5af9 0%, #00f2fe 100%);
+            --pink-gradient: linear-gradient(135deg, #f62d8f 0%, #6a5af9 100%);
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--bg-dark);
+            color: var(--text-main);
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(circle at 15% 20%, rgba(106, 90, 249, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 85% 80%, rgba(0, 242, 254, 0.12) 0%, transparent 40%);
+        }
+
+        /* Ambient Glow Effect */
+        .ambient-orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(100px);
+            z-index: 0;
+            pointer-events: none;
+        }
+        .orb-1 { width: 350px; height: 350px; background: rgba(106, 90, 249, 0.2); top: -100px; left: -100px; }
+        .orb-2 { width: 400px; height: 400px; background: rgba(246, 45, 143, 0.15); bottom: -150px; right: -100px; }
+
+        /* Lock Screen Overlay */
+        #lock-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(10, 12, 20, 0.95);
+            backdrop-filter: blur(25px);
+            z-index: 9999;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .lock-card {
+            background: rgba(20, 24, 40, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 28px;
+            padding: 40px 35px;
+            width: 90%;
+            max-width: 420px;
+            text-align: center;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            animation: cardAppear 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        @keyframes cardAppear {
+            from { opacity: 0; transform: scale(0.9) translateY(20px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        .lock-icon {
+            width: 70px; height: 70px;
+            background: var(--gradient);
+            border-radius: 22px;
+            display: flex; justify-content: center; align-items: center;
+            margin: 0 auto 20px;
+            box-shadow: 0 10px 25px rgba(106, 90, 249, 0.35);
+        }
+
+        .lock-card h2 { margin: 0 0 8px; font-size: 1.8rem; font-weight: 900; letter-spacing: -0.5px; }
+        .lock-card p { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 25px; }
+
+        .input-group {
+            position: relative;
+            margin-bottom: 20px;
+        }
+
+        .input-group input {
+            width: 100%;
+            padding: 16px 20px;
+            background: rgba(10, 12, 20, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 14px;
+            color: white;
+            font-size: 1rem;
+            font-family: inherit;
+            outline: none;
+            transition: all 0.3s;
+        }
+
+        .input-group input:focus {
+            border-color: var(--primary-glow);
+            box-shadow: 0 0 20px rgba(106, 90, 249, 0.3);
+        }
+
+        .btn-unlock {
+            width: 100%;
+            padding: 16px;
+            background: var(--gradient);
+            border: none;
+            border-radius: 14px;
+            color: white;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 10px 25px rgba(106, 90, 249, 0.3);
+        }
+
+        .btn-unlock:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 15px 35px rgba(106, 90, 249, 0.5);
+        }
+
+        .error-msg {
+            color: #ff4757;
+            font-size: 0.85rem;
+            margin-top: 12px;
+            display: none;
+            font-weight: 500;
+        }
+
+        /* Main Workspace Container */
+        .app-header {
+            position: relative;
+            z-index: 10;
+            padding: 25px 40px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(10, 12, 20, 0.5);
+            backdrop-filter: blur(12px);
+        }
+
+        .brand-logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: 900;
+            font-size: 1.5rem;
+            letter-spacing: -0.5px;
+        }
+        .brand-badge {
+            background: var(--gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .status-pill {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 6px 14px;
+            border-radius: 50px;
+            border: 1px solid var(--border-color);
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+        .dot { width: 8px; height: 8px; border-radius: 50%; background: #00b894; box-shadow: 0 0 10px #00b894; }
+
+        /* Main Content Layout */
+        .main-container {
+            position: relative;
+            z-index: 10;
+            flex-grow: 1;
+            max-width: 1200px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 40px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+        }
+
+        .controls-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 24px;
+            padding: 30px;
+            backdrop-filter: blur(20px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+
+        .controls-info h2 { margin: 0 0 6px; font-size: 1.5rem; font-weight: 800; }
+        .controls-info p { margin: 0; color: var(--text-muted); font-size: 0.9rem; }
+
+        .btn-group { display: flex; gap: 14px; }
+
+        .btn-action {
+            padding: 14px 28px;
+            border-radius: 14px;
+            border: none;
+            font-weight: 700;
+            font-size: 0.95rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-upload {
+            background: var(--gradient);
+            color: white;
+            box-shadow: 0 10px 25px rgba(106, 90, 249, 0.3);
+        }
+        .btn-upload:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 15px 35px rgba(106, 90, 249, 0.5);
+        }
+
+        .btn-run {
+            background: linear-gradient(135deg, #00b894 0%, #00cec9 100%);
+            color: white;
+            box-shadow: 0 10px 25px rgba(0, 184, 148, 0.3);
+        }
+        .btn-run:hover:not(:disabled) {
+            transform: translateY(-3px);
+            box-shadow: 0 15px 35px rgba(0, 184, 148, 0.5);
+        }
+        .btn-run:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        /* Live Preview Container */
+        .preview-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 24px;
+            overflow: hidden;
+            backdrop-filter: blur(20px);
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.4);
+            flex-grow: 1;
+            min-height: 480px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .preview-header {
+            padding: 15px 22px;
+            background: rgba(10, 12, 20, 0.7);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .window-dots { display: flex; gap: 8px; }
+        .w-dot { width: 12px; height: 12px; border-radius: 50%; }
+        .w-red { background: #ff5f56; }
+        .w-yellow { background: #ffbd2e; }
+        .w-green { background: #27c93f; }
+
+        .preview-title { font-size: 0.85rem; font-weight: 600; color: var(--text-muted); letter-spacing: 0.5px; }
+
+        #runner-frame {
+            width: 100%;
+            flex-grow: 1;
+            min-height: 420px;
+            border: none;
+            background: white;
+        }
+
+        .empty-preview-state {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 60px 20px;
+            color: var(--text-muted);
+            text-align: center;
+        }
+        .empty-icon {
+            font-size: 3.5rem;
+            margin-bottom: 15px;
+            opacity: 0.6;
+        }
+
+        /* Modal Editor Window */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(10, 12, 20, 0.85);
+            backdrop-filter: blur(15px);
+            z-index: 8000;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .editor-modal {
+            background: #0f121d;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 24px;
+            width: 100%;
+            max-width: 850px;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6);
+            overflow: hidden;
+            animation: cardAppear 0.4s ease-out;
+        }
+
+        .editor-header {
+            padding: 20px 25px;
+            background: rgba(20, 24, 40, 0.8);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .editor-header h3 { margin: 0; font-size: 1.2rem; font-weight: 800; }
+
+        .editor-body {
+            padding: 20px;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .code-textarea {
+            width: 100%;
+            height: 380px;
+            background: #070910;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            color: #70a1ff;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.95rem;
+            padding: 18px;
+            outline: none;
+            resize: none;
+            line-height: 1.6;
+        }
+        .code-textarea:focus {
+            border-color: var(--primary-glow);
+            box-shadow: 0 0 15px rgba(106, 90, 249, 0.2);
+        }
+
+        .editor-footer {
+            padding: 15px 25px;
+            background: rgba(20, 24, 40, 0.8);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+        }
+
+        .btn-cancel {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text-main);
+            border: none;
+            padding: 12px 22px;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        .btn-save {
+            background: var(--gradient);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: 700;
+        }
+    </style>
+</head>
+<body>
+
+<div class="ambient-orb orb-1"></div>
+<div class="ambient-orb orb-2"></div>
+
+<!-- Lock Screen Overlay -->
+<div id="lock-screen">
+    <div class="lock-card">
+        <div class="lock-icon">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+        </div>
+        <h2>Blackspace Vault</h2>
+        <p>Enter secret hash access key to unlock workspace</p>
+        
+        <form id="lock-form" onsubmit="unlockWorkspace(event)">
+            <div class="input-group">
+                <input type="password" id="access-pass" placeholder="Enter Security Password..." autocomplete="current-password" required>
+            </div>
+            <button type="submit" class="btn-unlock">Unlock Vault</button>
+            <div class="error-msg" id="lock-error">❌ Invalid Security Key. Access Denied.</div>
+        </form>
+    </div>
+</div>
+
+<!-- Application Workspace -->
+<header class="app-header">
+    <div class="brand-logo">
+        <span>⬛</span>
+        <span class="brand-badge">BLACKSPACE</span>
+    </div>
+    <div class="status-pill">
+        <div class="dot"></div>
+        <span id="sync-status">Firebase Connected</span>
+    </div>
+</header>
+
+<main class="main-container">
+    <div class="controls-card">
+        <div class="controls-info">
+            <h2>Custom HTML Workspace</h2>
+            <p id="workspace-subtext">Checking Firebase repository for uploaded code...</p>
+        </div>
+        <div class="btn-group">
+            <button class="btn-action btn-upload" id="btn-upload-code" onclick="openEditorModal()">
+                <span>⚡</span> <span id="upload-btn-text">Upload Code</span>
+            </button>
+            <button class="btn-action btn-run" id="btn-run-code" onclick="runStoredCode()" disabled>
+                <span>▶</span> <span>Run Code</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Live Execution Container -->
+    <div class="preview-card">
+        <div class="preview-header">
+            <div class="window-dots">
+                <div class="w-dot w-red"></div>
+                <div class="w-dot w-yellow"></div>
+                <div class="w-dot w-green"></div>
+            </div>
+            <div class="preview-title">SANDBOX EXECUTION ENVIRONMENT</div>
+            <div></div>
+        </div>
+
+        <div id="empty-state" class="empty-preview-state">
+            <div class="empty-icon">🚀</div>
+            <h3 style="margin:0 0 8px; color:white;">No Active Execution</h3>
+            <p style="margin:0; font-size:0.9rem;">Upload or edit code in Firebase and click "Run Code" to display your web application here.</p>
+        </div>
+
+        <iframe id="runner-frame" style="display:none;" sandbox="allow-scripts allow-modals allow-forms allow-popups"></iframe>
+    </div>
+</main>
+
+<!-- Code Editor Modal -->
+<div class="modal-overlay" id="editor-modal">
+    <div class="editor-modal">
+        <div class="editor-header">
+            <h3 id="modal-title">Upload Custom HTML Code</h3>
+            <button onclick="closeEditorModal()" style="background:none; border:none; color:var(--text-muted); font-size:1.4rem; cursor:pointer;">✕</button>
+        </div>
+        <div class="editor-body">
+            <textarea class="code-textarea" id="code-input" placeholder="<!-- Paste your complete HTML / CSS / JavaScript code here... -->&#10;<!DOCTYPE html>&#10;<html>&#10;<head>&#10;  <style>body { background: #111; color: #fff; font-family: sans-serif; text-align: center; padding: 50px; }</style>&#10;</head>&#10;<body>&#10;  <h1>Hello from Blackspace!</h1>&#10;</body>&#10;</html>"></textarea>
+        </div>
+        <div class="editor-footer">
+            <button class="btn-cancel" onclick="closeEditorModal()">Cancel</button>
+            <button class="btn-save" onclick="saveCodeToFirebase()">Push to Firebase</button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { db } from './firebase-config.js';
+    import { ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    // Hash to match ($2y$10$...)
+    const HASH_TARGET = "$2y$10$SV5Fe8QGJcz0GxReTrITu.P8fdZNw6AT/M5g4TKrclXB16V/amrfK";
+    const NORMALIZED_HASH = HASH_TARGET.replace(/^\$2y\$/, '$2a$');
+
+    let currentStoredCode = "";
+
+    // Lock Verification
+    window.unlockWorkspace = (event) => {
+        event.preventDefault();
+        const inputPass = document.getElementById('access-pass').value;
+        const errEl = document.getElementById('lock-error');
+
+        try {
+            const isValid = dcodeIO.bcrypt.compareSync(inputPass, NORMALIZED_HASH);
+            if (isValid) {
+                document.getElementById('lock-screen').style.opacity = '0';
+                setTimeout(() => {
+                    document.getElementById('lock-screen').style.display = 'none';
+                }, 500);
+            } else {
+                errEl.style.display = 'block';
+            }
+        } catch (e) {
+            console.error(e);
+            errEl.style.display = 'block';
+        }
+    };
+
+    // Firebase Listener for blackspace/code
+    const codeRef = ref(db, 'blackspace/code');
+    onValue(codeRef, (snapshot) => {
+        const val = snapshot.val();
+        const uploadBtnText = document.getElementById('upload-btn-text');
+        const runBtn = document.getElementById('btn-run-code');
+        const subtext = document.getElementById('workspace-subtext');
+
+        if (val && typeof val === 'string' && val.trim().length > 0) {
+            currentStoredCode = val;
+            uploadBtnText.innerText = "Edit Code";
+            runBtn.disabled = false;
+            subtext.innerText = "Code is synced from Firebase. Click 'Run Code' to execute.";
+            document.getElementById('modal-title').innerText = "Edit Stored HTML Code";
+        } else {
+            currentStoredCode = "";
+            uploadBtnText.innerText = "Upload Code";
+            runBtn.disabled = true;
+            subtext.innerText = "No code found in Firebase. Click 'Upload Code' to get started.";
+            document.getElementById('modal-title').innerText = "Upload Custom HTML Code";
+        }
+    });
+
+    // Editor Modal Toggle
+    window.openEditorModal = () => {
+        document.getElementById('code-input').value = currentStoredCode;
+        document.getElementById('editor-modal').style.display = 'flex';
+    };
+
+    window.closeEditorModal = () => {
+        document.getElementById('editor-modal').style.display = 'none';
+    };
+
+    // Save to Firebase
+    window.saveCodeToFirebase = () => {
+        const code = document.getElementById('code-input').value;
+        set(codeRef, code).then(() => {
+            alert("Code successfully pushed to Firebase!");
+            closeEditorModal();
+        }).catch(err => {
+            alert("Firebase write error: " + err.message);
+        });
+    };
+
+    // Run Code in Sandboxed Iframe
+    window.runStoredCode = () => {
+        if (!currentStoredCode) return;
+        
+        const frame = document.getElementById('runner-frame');
+        const emptyState = document.getElementById('empty-state');
+        
+        emptyState.style.display = 'none';
+        frame.style.display = 'block';
+        
+        // Write code to frame iframe doc
+        frame.srcdoc = currentStoredCode;
+    };
+</script>
+</body>
+</html>
